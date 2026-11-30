@@ -2,7 +2,11 @@ name: WMusic Rack — compilar e testar
 
 on:
   push:
+    branches-ignore: [ 'builds-*' ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -103,6 +107,20 @@ jobs:
         with:
           name: WMusic-Rack-${{ matrix.name }}
           path: dist
+
+      # pacote também num ramo builds-<sistema> (dá para baixar pelo git, sem o armazenamento de Actions)
+      - name: Publicar no ramo builds
+        if: matrix.name != 'Linux' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          PKG="WMusic-Rack-${{ matrix.name }}.zip"
+          if [ "$RUNNER_OS" == "Windows" ]; then (cd dist && 7z a -tzip "../$PKG" . >/dev/null); else (cd dist && ditto -c -k --sequesterRsrc --keepParent . "../$PKG" 2>/dev/null || zip -qry "../$PKG" .); fi
+          mkdir pub && mv "$PKG" pub/ && cd pub
+          echo "${{ github.sha }}" > COMMIT.txt
+          git init -q -b "builds-${{ matrix.name }}"
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git add -A && git commit -qm "WMusic Rack ${{ matrix.name }} ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "builds-${{ matrix.name }}"
 
       - uses: actions/upload-artifact@v4
         if: always()
