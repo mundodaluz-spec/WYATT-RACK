@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <cstring>
 #include <functional>
 #include <string>
@@ -16,6 +17,7 @@ static int passed = 0, failed = 0;
 #define CHECK(cond, ...) do { if (cond) { ++passed; } else { ++failed; std::printf ("  FALHOU: " __VA_ARGS__); std::printf ("   [%s:%d]\n", __FILE__, __LINE__); } } while (0)
 
 // ------------------------------------------------------------------ rack de teste com parâmetros próprios
+// (o Rack ocupa ~260 KB: sempre no heap; na pilha de 1 MB do Windows os testes estouravam)
 struct TestRack
 {
     Rack rack;
@@ -101,7 +103,7 @@ static float rms (const std::vector<float>& v, size_t from = 0, size_t to = 0)
 static bool finite (const std::vector<float>& v) { for (float x : v) if (! std::isfinite (x)) return false; return true; }
 static float levelAt (BlockState b, double f, double sr = 48000)
 {
-    TestRack tr (sr); tr.setBlock (0, b);
+    auto trHeap = std::make_unique<TestRack> (sr); auto& tr = *trHeap; tr.setBlock (0, b);
     auto L = sine (f, sr, 1.0, 0.1f), R = L;
     tr.run (L, R);
     return dsp::gainToDb (rms (L, L.size() / 2) / (0.1f / std::sqrt (2.0f)));
@@ -113,7 +115,7 @@ static void engineTests()
     std::printf ("== Motor\n");
     const double sr = 48000;
     {   // rack vazio = idêntico, bit a bit
-        TestRack tr (sr);
+        auto trHeap = std::make_unique<TestRack> (sr); auto& tr = *trHeap;
         auto L = music (sr, 1), R = L; const auto L0 = L, R0 = R;
         tr.run (L, R);
         CHECK (L == L0 && R == R0, "rack vazio deveria devolver o áudio idêntico\n");
@@ -123,7 +125,7 @@ static void engineTests()
         const auto& bi = info (t);
         // padrão: estável e limitado
         {
-            TestRack tr (sr); tr.setBlock (0, BlockState::defaults ((BlockType) t));
+            auto trHeap = std::make_unique<TestRack> (sr); auto& tr = *trHeap; tr.setBlock (0, BlockState::defaults ((BlockType) t));
             auto L = music (sr, 3), R = L;
             tr.run (L, R);
             CHECK (finite (L) && finite (R), "%s: saída com NaN/inf\n", bi.name);
@@ -132,7 +134,7 @@ static void engineTests()
         // valores extremos (todos os parâmetros no máximo e no mínimo)
         for (float edge : { 0.0f, 1.0f })
         {
-            TestRack tr (sr); auto b = BlockState::defaults ((BlockType) t);
+            auto trHeap = std::make_unique<TestRack> (sr); auto& tr = *trHeap; auto b = BlockState::defaults ((BlockType) t);
             for (int k = 0; k < kNumParams; ++k) if (bi.params[(size_t) k].used()) b.p[(size_t) k] = bi.params[(size_t) k].toReal (edge);
             tr.setBlock (0, b);
             auto L = music (sr, 3), R = L;
@@ -141,14 +143,14 @@ static void engineTests()
         }
         // mix 0 = seco idêntico
         {
-            TestRack tr (sr); auto b = BlockState::defaults ((BlockType) t); b.mix = 0; tr.setBlock (0, b);
+            auto trHeap = std::make_unique<TestRack> (sr); auto& tr = *trHeap; auto b = BlockState::defaults ((BlockType) t); b.mix = 0; tr.setBlock (0, b);
             auto L = music (sr, 1), R = L; const auto L0 = L;
             tr.run (L, R);
             CHECK (L == L0, "%s: mix 0%% deveria ser o seco idêntico\n", bi.name);
         }
         // desligado = seco idêntico
         {
-            TestRack tr (sr); auto b = BlockState::defaults ((BlockType) t); b.on = false; tr.setBlock (0, b);
+            auto trHeap = std::make_unique<TestRack> (sr); auto& tr = *trHeap; auto b = BlockState::defaults ((BlockType) t); b.on = false; tr.setBlock (0, b);
             auto L = music (sr, 1), R = L; const auto L0 = L;
             tr.run (L, R);
             CHECK (L == L0, "%s: desligado deveria ser o seco idêntico\n", bi.name);
@@ -167,7 +169,7 @@ static void engineTests()
     // Compressor reduz um sinal alto
     {
         auto b = BlockState::defaults (BlockType::Compressor); b.p[0] = -30; b.p[1] = 8; b.p[4] = 0;
-        TestRack tr (sr); tr.setBlock (0, b);
+        auto trHeap = std::make_unique<TestRack> (sr); auto& tr = *trHeap; tr.setBlock (0, b);
         auto L = sine (1000, sr, 1, 0.7f), R = L; tr.run (L, R);
         const float red = dsp::gainToDb (rms (L, L.size() / 2) / (0.7f / std::sqrt (2.0f)));
         CHECK (red < -12, "compressor -30 dB 8:1 deveria reduzir mais de 12 dB (%.1f)\n", red);
@@ -175,7 +177,7 @@ static void engineTests()
     // Limitador segura o teto
     {
         auto b = BlockState::defaults (BlockType::Limitador); b.p[0] = -3; b.p[1] = 12;
-        TestRack tr (sr); tr.setBlock (0, b);
+        auto trHeap = std::make_unique<TestRack> (sr); auto& tr = *trHeap; tr.setBlock (0, b);
         auto L = music (sr, 2), R = L; tr.run (L, R);
         const float pk = dsp::gainToDb (peak (L, L.size() / 4));
         CHECK (pk <= -3 + 0.3f, "limitador teto -3 dB: pico %.2f dB\n", pk);
@@ -183,7 +185,7 @@ static void engineTests()
     // Delay sincronizado: 1/4 a 120 BPM = 500 ms
     {
         auto b = BlockState::defaults (BlockType::Delay); b.p[1] = 1; b.p[2] = 0; b.mix = 100; b.p[3] = 20000; b.p[5] = 0;
-        TestRack tr (sr); tr.setBlock (0, b);
+        auto trHeap = std::make_unique<TestRack> (sr); auto& tr = *trHeap; tr.setBlock (0, b);
         std::vector<float> L ((size_t) sr, 0.0f), R = L; L[100] = R[100] = 1;
         tr.run (L, R, 256, 120);
         size_t at = 0; float best = 0;
@@ -193,7 +195,7 @@ static void engineTests()
     // Reverb tem cauda e ela some
     {
         auto b = BlockState::defaults (BlockType::Reverb); b.mix = 100; b.p[2] = 2;
-        TestRack tr (sr); tr.setBlock (0, b);
+        auto trHeap = std::make_unique<TestRack> (sr); auto& tr = *trHeap; tr.setBlock (0, b);
         std::vector<float> L ((size_t) (sr * 6), 0.0f), R = L;
         for (int i = 0; i < 2400; ++i) L[(size_t) i] = R[(size_t) i] = 0.5f * (float) std::sin (i * 0.3);
         tr.run (L, R);
@@ -202,7 +204,7 @@ static void engineTests()
     }
     // Troca de tipo sem clique
     {
-        TestRack tr (sr); tr.setBlock (0, BlockState::defaults (BlockType::Saturacao));
+        auto trHeap = std::make_unique<TestRack> (sr); auto& tr = *trHeap; tr.setBlock (0, BlockState::defaults (BlockType::Saturacao));
         auto L = sine (220, sr, 1, 0.3f), R = L;
         Ctx c;
         float maxJump = 0, prev = 0;
@@ -218,7 +220,7 @@ static void engineTests()
     }
     // Bypass geral = seco
     {
-        TestRack tr (sr); tr.setBlock (0, BlockState::defaults (BlockType::Saturacao)); tr.byp = 1; tr.rack.reset();
+        auto trHeap = std::make_unique<TestRack> (sr); auto& tr = *trHeap; tr.setBlock (0, BlockState::defaults (BlockType::Saturacao)); tr.byp = 1; tr.rack.reset();
         auto L = music (sr, 1), R = L; const auto L0 = L; tr.run (L, R);
         CHECK (L == L0, "bypass deveria devolver o seco\n");
     }
@@ -226,7 +228,7 @@ static void engineTests()
     for (double s2 : { 44100.0, 96000.0 })
         for (int blk : { 1, 64, 1024 })
         {
-            TestRack tr (s2, blk);
+            auto trHeap = std::make_unique<TestRack> (s2, blk); auto& tr = *trHeap;
             const BlockType all[] = { BlockType::EQ, BlockType::Compressor, BlockType::Saturacao, BlockType::Chorus, BlockType::Delay, BlockType::Reverb, BlockType::Estereo, BlockType::Limitador };
             for (int i = 0; i < 8; ++i) tr.setBlock (i, BlockState::defaults (all[i]));
             auto L = music (s2, 1), R = L; tr.run (L, R, blk);
@@ -234,7 +236,7 @@ static void engineTests()
         }
     // CPU: 8 slots pesados
     {
-        TestRack tr (sr);
+        auto trHeap = std::make_unique<TestRack> (sr); auto& tr = *trHeap;
         const BlockType heavy[] = { BlockType::Reverb, BlockType::Reverb, BlockType::Chorus, BlockType::Modulacao, BlockType::Delay, BlockType::Compressor, BlockType::Saturacao, BlockType::LoFi };
         for (int i = 0; i < 8; ++i) tr.setBlock (i, BlockState::defaults (heavy[i]));
         auto L = music (sr, 10), R = L;
@@ -383,7 +385,7 @@ static void macroTests()
     // 2) no meio (50%) o som é idêntico ao tratamento sem macros
     {
         Treatment semMacro = t; semMacro.macros = {};
-        TestRack a (sr), b (sr);
+        auto aHeap = std::make_unique<TestRack> (sr); auto& a = *aHeap; auto bHeap = std::make_unique<TestRack> (sr); auto& b = *bHeap;
         a.setTreatment (t); b.setTreatment (semMacro);
         auto L1 = sine (220, sr, 1.0), R1 = L1, L2 = L1, R2 = L1;
         a.run (L1, R1); b.run (L2, R2);
@@ -398,13 +400,13 @@ static void macroTests()
         girado.macros[0].value = 0.1f;
         const Treatment fixado = girado.baked();
         CHECK (! fixado.hasMacros() && ! (fixado == girado), "fixar tira as macros e muda os valores\n");
-        TestRack a (sr), b (sr);
+        auto aHeap = std::make_unique<TestRack> (sr); auto& a = *aHeap; auto bHeap = std::make_unique<TestRack> (sr); auto& b = *bHeap;
         a.setTreatment (girado); b.setTreatment (fixado);
         auto L1 = sine (220, sr, 1.0), R1 = L1, L2 = L1, R2 = L1;
         a.run (L1, R1); b.run (L2, R2);
         float maxd = 0; for (size_t i = 0; i < L1.size(); ++i) maxd = std::max (maxd, std::abs (L1[i] - L2[i]));
         CHECK (maxd < 1e-4f, "macro girada soa igual ao tratamento fixado (dif. %.6f)\n", maxd);
-        TestRack c (sr); Treatment semMacro = t; semMacro.macros = {}; c.setTreatment (semMacro);
+        auto cHeap = std::make_unique<TestRack> (sr); auto& c = *cHeap; Treatment semMacro = t; semMacro.macros = {}; c.setTreatment (semMacro);
         auto L3 = sine (220, sr, 1.0), R3 = L3; c.run (L3, R3);
         float d2 = 0; for (size_t i = 0; i < L1.size(); ++i) d2 = std::max (d2, std::abs (L1[i] - L3[i]));
         CHECK (d2 > 1e-3f, "girar a macro muda o som de verdade\n");
@@ -460,7 +462,7 @@ static void macroTests()
     {
         Treatment eq; eq.blocks.push_back (BlockState::defaults (BlockType::EQ)); eq.blocks.push_back (BlockState::defaults (BlockType::Saturacao));
         autoMacros (eq, "peso brilho calor");
-        TestRack a (sr); a.setTreatment (eq);
+        auto aHeap = std::make_unique<TestRack> (sr); auto& a = *aHeap; a.setTreatment (eq);
         auto L = sine (110, sr, 1.0, 0.4f), R = L;
         Ctx c; c.bpm = 120;
         float steadyMax = 0, jumpMax = 0, afterMax = 0;
