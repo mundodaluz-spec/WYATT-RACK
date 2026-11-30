@@ -3,3 +3,8 @@ build-*/
 .DS_Store
 *.user
 capturas/
+
+# chave privada de licença: NUNCA no git
+chave_privada.txt
+**/chave_privada*
+PRIVADO*/

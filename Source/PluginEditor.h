@@ -106,6 +106,8 @@ public:
     void openSettings();
     void closeSettings();
     bool settingsOpen() const { return settings != nullptr; }
+    void openLicense();
+    ui::KeyButton licenseBtn { "LICENSE", ui::KeyKind::Dark, ui::KeyKind::Red, 12 };
     SlotStrip& slot (int i) { return *slots[(size_t) i]; }
     ModulePage& module() { return *modulePage; }
     void showPage (Page);

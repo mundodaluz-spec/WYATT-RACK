@@ -29,3 +29,10 @@ O GitHub Actions (`.github/workflows/build.yml`) compila, testa e roda o pluginv
 
 ## Tela (2.0)
 Metal escovado WMusic, desenhada no código numa grade de 1280×820 e escalada (60–150%). Três páginas: conversa com a IA (abre com o rack vazio), SIGNAL CHAIN (8 slots) e o painel expandido de cada bloco (botão OPEN), com visor ao vivo (`Source/UI/Visualizers.cpp`) alimentado pelo motor (`Block::live()`, nível de entrada e osciloscópio do slot aberto). As telas de referência são geradas por `Assets/mockups/gen.py`.
+
+## Licença (2.1)
+- Sem licença o plugin funciona inteiro em **modo demo**: 1,5 s de silêncio a cada 45 s (com rampa, sem estalo) e o aviso vermelho na tela.
+- Compra: Pix → comprovante no WhatsApp → o vendedor gera a chave `WMRK-...` e o cliente cola em **LICENSE → ACTIVATE**. A chave fica salva no computador e vale para todas as instâncias.
+- Chave por sistema: Windows, Mac ou os dois. Opcionalmente presa a um computador (código mostrado em LICENSE → THIS COMPUTER).
+- Assinatura Ed25519 (`ThirdParty/ed25519`, orlp, zlib). O plugin só tem a chave **pública** (`Source/License/License.cpp`). A chave privada nunca entra neste repositório.
+- `ferramentas/licenca_formato.py` define o formato; `ferramentas/gerar_licenca.py` gera chaves (precisa do `chave_privada.txt` ao lado, que fica só com o vendedor).

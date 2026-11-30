@@ -624,6 +624,109 @@ static void testEditor()
     CHECK (true, "editor fechado sem travar\n");
 }
 
+// ------------------------------------------------------------------ licença
+// chaves geradas com ferramentas/licenca_formato.py e uma chave de TESTE (semente 01..20), não a de produção
+static const char* kTestPub = "79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664";
+static const char* kSerBoth = "WMRK-AEBZE-EAAAB-GQCAA-KKRSX-G5BAI-J2XSZ-LSX24-PT6UI-VLBMJ-25HO5-CEFRD-PVZR6-V534Z-6TWUU-7JM3M-CQBMN-74H3Y-UYRJY-47MLI-5LGIM-TF6NB-WAVJ4-6YGC5-5ERTS-66ATL-PGJ5R-LIMBA";
+static const char* kSerWin  = "WMRK-AEAZE-EAAAB-GQCAA-KKRSX-G5BAI-J2XSZ-LS4DD-CJ4CF-6ZTVF-JLF2I-QXZB4-HYO3J-ZTWTO-KC5X3-7JPFI-ESD4V-NBCYM-PVIDT-EN627-JV4OL-KYROH-SUUBE-LSM4Y-DLD7I-PHOTW-OSJJG-TV4DQ";
+static const char* kSerMac  = "WMRK-AEBJE-EAAAB-GQCAA-KKRSX-G5BAI-J2XSZ-LSQFQ-JHLG3-NH6E4-QFC5X-MF6PV-LU4MT-IOU3Y-EKRV2-AVJ3T-TFMTK-CTM5J-N6MOS-7AHUF-FAC62-Y2G2I-XRSHM-IZ52L-UKVAC-M6BNP-FZQTB-XQEAQ";
+static const char* kSerPc   = "WMRK-AEBZE-EAAAB-GQCAI-AIQZB-JRYKK-RSXG5-BAIJ2-XSZLS-T2CKY-5FT6Y-OTLS3-7MSZJ-QS7A7-6CFD6-DSMUC-FPMWH-ILQMA-OR6SC-7KVNR-456SC-HFEI3-7RZDL-CLVRB-PPCDL-EI2SG-HEJ2Q-R7SYE-Y2UG5-OAI";
+static const char* kSerUtf  = "WMRK-AEBZE-EAAAB-GQCAA-MJJX4-HI3PE-BA4HJ-6DUNX-XT6DR-QISHD-VTZ2A-BYKBB-OKUNI-YE4XV-HYBKG-UAH4W-XZY5N-DB6YJ-QBXSL-SJCNM-AAM3Z-UTSWM-VPCZI-RTFBN-6NYL2-NVL7X-IGVGI-PDZ6Z-OBA";
+
+static void testLicense()
+{
+    std::printf ("== Licença\n");
+    // sem chave de teste: a chave de produção recusa a assinatura
+    License::setPlatformForTests (true, false, "ZZZZ-ZZZZ");
+    CHECK (! License::check (kSerBoth).valid, "chave de produção não aceita licença assinada por outra chave\n");
+    juce::MemoryBlock pub; pub.loadFromHexString (kTestPub);
+    License::setPublicKeyForTests (pub);
+
+    auto li = License::check (kSerBoth);
+    CHECK (li.valid && li.name == "Test Buyer" && li.number == 4242 && li.windows && li.mac, "licença Win+Mac válida (%s)\n", li.error.toRawUTF8());
+    CHECK (li.issued.getYear() == 2026 && li.issued.getMonth() == 10 && li.issued.getDayOfMonth() == 30, "data de emissão 30/11/2026\n");
+    CHECK (License::check (juce::String (kSerBoth).toLowerCase().replace ("-", " ") + "\n").valid, "aceita minúsculas, espaços e quebra de linha\n");
+    CHECK (License::check (kSerWin).valid && ! License::check (kSerMac).valid, "no Windows: chave Windows ok, chave Mac recusada\n");
+    CHECK (License::check (kSerMac).error.contains ("Mac"), "erro diz para qual sistema é a chave\n");
+    License::setPlatformForTests (false, true, "ZZZZ-ZZZZ");
+    CHECK (License::check (kSerMac).valid && ! License::check (kSerWin).valid && License::check (kSerBoth).valid, "no Mac: Mac e Win+Mac ok, Windows recusada\n");
+    CHECK (! License::check (kSerPc).valid && License::check (kSerPc).error.contains ("ABCD-EFGH"), "chave presa a outro computador é recusada\n");
+    License::setPlatformForTests (false, true, "ABCD-EFGH");
+    CHECK (License::check (kSerPc).valid, "chave presa a este computador é aceita\n");
+    CHECK (License::check (kSerUtf).name == juce::String::fromUTF8 ("Jo\xc3\xa3o A\xc3\xa7\xc3\xa3o"), "nome com acento\n");
+
+    // adulteração
+    juce::String bad (kSerBoth); bad = bad.replaceSection (40, 1, bad[40] == 'A' ? "B" : "A");
+    CHECK (! License::check (bad).valid, "chave adulterada é recusada\n");
+    CHECK (! License::check (juce::String (kSerBoth).dropLastCharacters (20)).valid, "chave cortada é recusada\n");
+    CHECK (! License::check ("hello").valid && ! License::check ("").valid && ! License::check ("WMRK-").valid, "texto qualquer é recusado\n");
+    juce::Random r (3);
+    for (int i = 0; i < 2000; ++i)
+    {
+        juce::String junk ("WMRK-");
+        for (int k = 0, n = r.nextInt (200); k < n; ++k) junk << juce::String::charToString ((juce::juce_wchar) ("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567-"[r.nextInt (33)]));
+        if (License::check (junk).valid) { CHECK (false, "lixo aleatório aceito\n"); break; }
+    }
+    CHECK (true, "2000 chaves aleatórias recusadas sem travar\n");
+    const auto mc = License::machineCode();
+    CHECK (mc == "ABCD-EFGH", "código do computador (teste)\n");
+    License::setPlatformForTests (false, false, {});
+    const auto real = License::machineCode();
+    CHECK (real.length() == 9 && real[4] == '-' && real == License::machineCode(), "código real deste computador estável: %s\n", real.toRawUTF8());
+
+    // processador: modo demo e ativação
+    License::setPlatformForTests (true, false, "ZZZZ-ZZZZ");
+    WyattRackProcessor p; p.setAiMode (AiMode::Offline);
+    p.prepareToPlay (48000, 512);
+    p.removeLicense();
+    CHECK (! p.licensed.load(), "sem licença = demo\n");
+    juce::AudioBuffer<float> out;
+    processSeconds (p, 46.0, 0.25f, &out);
+    auto rmsAt = [&] (double a, double b) { return out.getRMSLevel (0, (int) (a * 48000), (int) ((b - a) * 48000)); };
+    CHECK (rmsAt (10, 11) > 0.05f && rmsAt (43.0, 43.45) > 0.05f, "demo: som normal antes do corte\n");
+    CHECK (rmsAt (43.55, 44.95) < 1.0e-6f, "demo: 1,5 s de silêncio aos 43,5 s (%g)\n", (double) rmsAt (43.55, 44.95));
+    CHECK (rmsAt (45.05, 46.0) > 0.05f, "demo: som volta depois do corte\n");
+    {   // rampa de 20 ms (sem estalo): o volume desce aos poucos, não de uma vez
+        const auto a = rmsAt (43.500, 43.505), b = rmsAt (43.515, 43.5195);
+        CHECK (a > 0.02f && b > 0.0f && a > 2.5f * b, "demo: corte com rampa, sem estalo (%g -> %g)\n", (double) a, (double) b);
+    }
+
+    CHECK (! p.activateLicense ("WMRK-AAAAA") && p.lastLicenseError.isNotEmpty(), "ativação com chave errada falha com mensagem\n");
+    CHECK (p.activateLicense (kSerWin) && p.licensed.load() && p.license.name == "Test Buyer", "ativação com chave certa\n");
+    processSeconds (p, 46.0, 0.25f, &out);
+    CHECK (rmsAt (43.55, 44.95) > 0.05f, "licenciado: sem silêncio\n");
+    {
+        WyattRackProcessor p2;
+        CHECK (p2.licensed.load(), "licença lembrada por outra instância\n");
+        std::unique_ptr<juce::AudioProcessorEditor> ed (p2.createEditor());
+        ed->setSize (1280, 820);
+        ed->setVisible (true);
+        auto* we = dynamic_cast<WyattRackEditor*> (ed.get());
+        we->showPage (WyattRackEditor::Page::Rack);
+        we->openLicense();
+        snap (*ed, "20-licenca-ativa");
+        we->closeSettings();
+    }
+    p.removeLicense();
+    CHECK (! p.licensed.load(), "remover licença volta ao demo\n");
+    {
+        WyattRackProcessor p3;
+        CHECK (! p3.licensed.load(), "remoção lembrada\n");
+        std::unique_ptr<juce::AudioProcessorEditor> ed (p3.createEditor());
+        ed->setSize (1280, 820);
+        ed->setVisible (true);
+        auto* we = dynamic_cast<WyattRackEditor*> (ed.get());
+        snap (*ed, "21-inicio-demo");
+        we->showPage (WyattRackEditor::Page::Rack);
+        snap (*ed, "22-rack-demo");
+        we->openLicense();
+        snap (*ed, "23-licenca-demo");
+        we->closeSettings();
+    }
+    License::setPlatformForTests (false, false, {});
+    License::setPublicKeyForTests ({});
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
@@ -636,6 +739,7 @@ int main (int argc, char** argv)
     testMacros();
     testMacrosCloud();
     testEditor();
+    testLicense();
     std::printf ("\n%d verificações OK, %d falharam\n", passed, failed);
     return failed == 0 ? 0 : 1;
 }

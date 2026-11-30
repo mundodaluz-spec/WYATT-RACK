@@ -70,7 +70,19 @@ target_sources (WyattRack PRIVATE
     Source/PluginEditor.cpp
     Source/UI/Labels.cpp
     Source/UI/Theme.cpp
-    Source/UI/Visualizers.cpp)
+    Source/UI/Visualizers.cpp
+    Source/License/License.cpp
+    ThirdParty/ed25519/verify.c
+    ThirdParty/ed25519/fe.c
+    ThirdParty/ed25519/ge.c
+    ThirdParty/ed25519/sc.c
+    ThirdParty/ed25519/sha512.c
+    ThirdParty/ed25519/sign.c
+    ThirdParty/ed25519/keypair.c)
+# código C de terceiros: sem os avisos do JUCE
+set_source_files_properties (ThirdParty/ed25519/verify.c ThirdParty/ed25519/fe.c ThirdParty/ed25519/ge.c ThirdParty/ed25519/sc.c
+    ThirdParty/ed25519/sha512.c ThirdParty/ed25519/sign.c ThirdParty/ed25519/keypair.c PROPERTIES COMPILE_OPTIONS "$<$<C_COMPILER_ID:MSVC>:/W0>$<$<NOT:$<C_COMPILER_ID:MSVC>>:-w>")
+target_include_directories (WyattRack PUBLIC ThirdParty)
 
 target_compile_definitions (WyattRack PUBLIC
     JUCE_WEB_BROWSER=0
@@ -85,6 +97,7 @@ target_link_libraries (WyattRack
     PRIVATE WyattRackData
             juce::juce_audio_utils
             juce::juce_dsp
+            juce::juce_cryptography
     PUBLIC juce::juce_recommended_config_flags
            juce::juce_recommended_lto_flags
            juce::juce_recommended_warning_flags)

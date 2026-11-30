@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "UI/Labels.h"
 #include "BinaryData.h"
+#include "License/License.h"
 
 namespace wr
 {
@@ -383,6 +384,105 @@ private:
     KeyButton save { "SAVE", KeyKind::Red, KeyKind::Red, 16 }, cancel { "CLOSE", KeyKind::Dark, KeyKind::Dark, 16 };
 };
 
+class LicensePanel final : public juce::Component
+{
+public:
+    LicensePanel (WyattRackProcessor& p, std::function<void()> onClose) : proc (p), close (std::move (onClose))
+    {
+        keyBox.setMultiLine (true, true);
+        keyBox.setReturnKeyStartsNewLine (false);
+        keyBox.setTextToShowWhenEmpty ("Paste your license key here (WMRK-...)", col::dim);
+        styleEditor (keyBox, 16); keyBox.setIndents (12, 10);
+        keyBox.onReturnKey = [this] { activate(); };
+        addAndMakeVisible (keyBox);
+        activateBtn.onClick = [this] { activate(); };
+        copyBtn.onClick = [this] { juce::SystemClipboard::copyTextToClipboard (License::machineCode()); copyBtn.setButtonText ("COPIED"); };
+        buyBtn.onClick = []
+        {
+            juce::URL ("https://wa.me/5527999265692?text=" + juce::URL::addEscapeChars (
+                juce::String::fromUTF8 ("Olá! Quero comprar a licença do WMusic Rack. Código do computador: ") + License::machineCode(), true)).launchInDefaultBrowser();
+        };
+        removeBtn.onClick = [this] { proc.removeLicense(); refresh(); };
+        closeBtn.onClick = [this] { close(); };
+        for (auto* b : { &activateBtn, &copyBtn, &buyBtn, &removeBtn, &closeBtn }) addAndMakeVisible (b);
+        refresh();
+    }
+    void activate()
+    {
+        if (proc.activateLicense (keyBox.getText())) { message = "License activated. Thank you!"; ok = true; keyBox.clear(); }
+        else { message = proc.lastLicenseError; ok = false; }
+        refresh();
+    }
+    void refresh()
+    {
+        const bool lic = proc.licensed.load();
+        keyBox.setVisible (! lic); activateBtn.setVisible (! lic); buyBtn.setVisible (! lic);
+        removeBtn.setVisible (lic);
+        resized(); repaint();
+    }
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (juce::Colours::black.withAlpha (0.72f));
+        auto pr = panel();
+        drawPanel (g, pr.toFloat());
+        auto r = pr.reduced (30, 24);
+        drawTitle (g, "LICENSE", (float) r.getX(), (float) r.getY(), 26);
+        const auto& li = proc.license;
+        const bool lic = proc.licensed.load();
+        auto info = r.withTrimmedTop (50).withHeight (96);
+        drawDisplay (g, info.toFloat());
+        auto t = info.reduced (16, 10);
+        drawLed (g, { (float) t.getX(), (float) t.getY() + 6, 14, 14 }, lic ? col::green : col::red, true);
+        g.setFont (bc (22, 700)); g.setColour (col::cream);
+        g.drawText (lic ? "Licensed to " + li.name : juce::String ("DEMO MODE"), t.withTrimmedLeft (24).removeFromTop (28), juce::Justification::centredLeft);
+        g.setFont (bc (16, 500)); g.setColour (juce::Colour (0xffcfc8bb));
+        juce::String sub = lic ? "License #" + juce::String (li.number) + u8 ("  \xc2\xb7  ") + li.platformText() + u8 ("  \xc2\xb7  issued ") + li.issued.formatted ("%d/%m/%Y")
+                                   + (li.machines.isEmpty() ? juce::String() : u8 ("  \xc2\xb7  computer ") + li.machines.joinIntoString (", "))
+                               : juce::String ("Everything works, but the sound goes silent for 1.5 s every 45 s. Activate a license to remove it.");
+        g.drawFittedText (sub, t.withTrimmedTop (34).withTrimmedLeft (24), juce::Justification::topLeft, 2, 0.85f);
+        // este computador
+        g.setFont (bc (13, 700)); g.setColour (col::red);
+        g.drawText ("THIS COMPUTER", r.getX(), r.getY() + 162, 200, 16, juce::Justification::left);
+        g.setFont (bc (20, 600)); g.setColour (col::cream);
+        g.drawText (License::machineCode(), r.getX() + 120, r.getY() + 156, 160, 28, juce::Justification::left);
+        if (! lic)
+        {
+            g.setFont (bc (13, 700)); g.setColour (col::red);
+            g.drawText ("LICENSE KEY", keyBox.getX(), keyBox.getY() - 18, 200, 16, juce::Justification::left);
+            drawDisplay (g, keyBox.getBounds().toFloat());
+        }
+        if (message.isNotEmpty())
+        {
+            g.setFont (bc (16, 600)); g.setColour (ok ? col::green : col::red);
+            g.drawFittedText (message, juce::Rectangle<int> (r.getX(), r.getBottom() - 78, r.getWidth(), 22), juce::Justification::left, 1, 0.85f);
+        }
+        g.setFont (bc (14, 500)); g.setColour (col::dim);
+        g.drawFittedText ("Buy with Pix, send the receipt on WhatsApp and you get your key. One key per buyer: Windows, Mac or both.",
+                          juce::Rectangle<int> (r.getX(), r.getBottom() - 54, r.getWidth() - 260, 40), juce::Justification::left, 2, 0.85f);
+    }
+    void resized() override
+    {
+        auto r = panel().reduced (30, 24);
+        copyBtn.setBounds (r.getX() + 290, r.getY() + 156, 80, 28);
+        keyBox.setBounds (r.getX(), r.getY() + 218, r.getWidth(), 92);
+        activateBtn.setBounds (r.getRight() - 140, r.getY() + 320, 140, 38);
+        buyBtn.setBounds (r.getRight() - 140 - 10 - 200, r.getY() + 320, 200, 38);
+        removeBtn.setBounds (r.getX(), r.getY() + 218, 180, 34);
+        closeBtn.setBounds (r.getRight() - 110, r.getBottom() - 38, 110, 38);
+    }
+    void mouseDown (const juce::MouseEvent& e) override { if (! panel().contains (e.getPosition())) close(); }
+    juce::TextEditor keyBox;
+    KeyButton activateBtn { "ACTIVATE", KeyKind::Red, KeyKind::Red, 17 };
+private:
+    juce::Rectangle<int> panel() const { return getLocalBounds().withSizeKeepingCentre (700, 520); }
+    WyattRackProcessor& proc;
+    std::function<void()> close;
+    KeyButton copyBtn { "COPY", KeyKind::Dark, KeyKind::Dark, 13 }, buyBtn { "BUY ON WHATSAPP", KeyKind::Dark, KeyKind::Dark, 15 },
+              removeBtn { "REMOVE LICENSE", KeyKind::Dark, KeyKind::Dark, 14 }, closeBtn { "CLOSE", KeyKind::Dark, KeyKind::Dark, 16 };
+    juce::String message;
+    bool ok = false;
+};
+
 class ExampleTile final : public juce::Button
 {
 public:
@@ -422,6 +522,9 @@ WyattRackEditor::WyattRackEditor (WyattRackProcessor& p) : AudioProcessorEditor 
     }
     gearBtn.setTooltip ("Set up the advanced AI");
     gearBtn.onClick = [this] { openSettings(); };
+    licenseBtn.setTooltip ("Activate or view your license");
+    licenseBtn.onClick = [this] { openLicense(); };
+    content.addAndMakeVisible (licenseBtn);
     saveBtn.onClick = [this] { askSaveName(); };
     libBtn.onClick = [this] { showLibraryMenu(); };
     undoBtn.onClick = [this] { proc.undo(); };
@@ -541,6 +644,7 @@ void WyattRackEditor::layout()
 {
     for (int i = 0; i < 3; ++i) modeBtns[i].setBounds (34 + i * 76, 482, 72, 34);
     gearBtn.setBounds (178, 525, 80, 26);
+    licenseBtn.setBounds (178, 743, 80, 26);
     saveBtn.setBounds (34, 660, 108, 32); libBtn.setBounds (150, 660, 108, 32);
     undoBtn.setBounds (34, 702, 108, 32); redoBtn.setBounds (150, 702, 108, 32);
 
@@ -604,6 +708,14 @@ void WyattRackEditor::submitPrompt (bool fromStart)
     logSizeAtSubmit = proc.log().size();
     proc.ask (t);
     refreshAll();
+}
+
+void WyattRackEditor::openLicense()
+{
+    juce::Component::SafePointer<WyattRackEditor> safe (this);
+    settings = std::make_unique<LicensePanel> (proc, [safe] { juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeSettings(); }); });
+    content.addAndMakeVisible (*settings);
+    settings->setBounds (0, 0, kDesignW, kDesignH);
 }
 
 void WyattRackEditor::openSettings()
@@ -677,6 +789,9 @@ void WyattRackEditor::timerCallback()
 
 void WyattRackEditor::contentClicked (juce::Point<int> p)
 {
+    if (! proc.licensed.load()
+        && ((currentPage == Page::Start && juce::Rectangle<int> (760, 34, 300, 26).contains (p))
+            || (currentPage != Page::Start && juce::Rectangle<int> (540, 24, 600, 26).contains (p)))) { openLicense(); return; }
     if (juce::Rectangle<int> (34, 610, 224, 40).contains (p)) showPresetMenu();
     else if (currentPage != Page::Start && juce::Rectangle<int> (300, 146, 960, 26).contains (p)) showPage (Page::Start);
 }
@@ -709,14 +824,25 @@ void WyattRackEditor::paintContent (juce::Graphics& g)
     g.drawFittedText (proc.presetModified ? juce::String ("Custom chain") : proc.getProgramName (proc.getCurrentProgram()), juce::Rectangle<int> (46, 610, 178, 40), juce::Justification::centredLeft, 1, 0.8f);
     { juce::Path t; t.addTriangle (232, 626, 244, 626, 238, 634); g.setColour (col::red); g.fillPath (t); }
     g.setFont (bc (12.5f, 600)); g.setColour (juce::Colour (0xffa9a49c));
-    g.drawText ("W Y A T T   S O U N D S", 34, 766, 160, 16, juce::Justification::left);
-    g.drawText ("v" + juce::String (JucePlugin_VersionString), 200, 766, 60, 16, juce::Justification::left);
+    {
+        const bool lic = proc.licensed.load();
+        drawLed (g, { 36, 750, 11, 11 }, lic ? col::green : col::red, true);
+        g.setFont (bc (14.5f, 500)); g.setColour (juce::Colour (0xffb9b3a8));
+        g.drawFittedText (lic ? proc.license.name : juce::String ("Demo mode"), juce::Rectangle<int> (54, 745, 120, 20), juce::Justification::centredLeft, 1, 0.8f);
+        g.setFont (bc (12.5f, 600)); g.setColour (juce::Colour (0xffa9a49c));
+        g.drawText (u8 ("W Y A T T   S O U N D S   \xc2\xb7   v") + juce::String (JucePlugin_VersionString), 34, 780, 220, 16, juce::Justification::centred);
+    }
 
     const auto& lg = proc.log();
     if (currentPage == Page::Start)
     {
         drawPanel (g, { 290, 14, 976, 718 });
         drawTitle (g, "WHAT SOUND DO YOU WANT?", 316, 26, 30);
+        if (! proc.licensed.load())
+        {
+            g.setFont (bc (14, 700)); g.setColour (col::red);
+            g.drawText (juce::String::fromUTF8 ("DEMO MODE \xc2\xb7 CLICK TO ACTIVATE"), 760, 38, 300, 18, juce::Justification::right);
+        }
         g.setFont (bc (16, 500)); g.setColour (juce::Colour (0xffa9a49c));
         g.drawText (u8 ("Describe it the way you would tell your engineer \xe2\x80\x94 style, instrument, an artist reference, or a quick fix."), 318, 72, 900, 22, juce::Justification::left);
         drawDisplay (g, { 312, 112, 932, 132 });
@@ -766,6 +892,11 @@ void WyattRackEditor::paintContent (juce::Graphics& g)
     {
         drawPanel (g, { 290, 14, 976, 168 });
         drawTitle (g, "DESCRIBE YOUR SOUND", 312, 22);
+        if (! proc.licensed.load())
+        {
+            g.setFont (bc (14, 700)); g.setColour (col::red);
+            g.drawText (juce::String::fromUTF8 ("DEMO MODE \xc2\xb7 1.5 S OF SILENCE EVERY 45 S \xc2\xb7 CLICK TO ACTIVATE"), 540, 28, 600, 18, juce::Justification::right);
+        }
         drawDisplay (g, { 308, 62, 800, 48 });
         // resposta
         if (proc.isThinking())

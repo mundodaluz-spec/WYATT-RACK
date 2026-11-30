@@ -119,6 +119,7 @@ WyattRackProcessor::WyattRackProcessor()
     for (int m = 0; m < kNumMacros; ++m) rack.macros.value[m] = macroP[m] = apvts.getRawParameterValue (macroId (m));
 
     migrateFromWyattRack();
+    loadLicense();
     if (auto s = openSettings()) mode = (AiMode) juce::jlimit (0, 2, s->getIntValue ("modoIA", (int) AiMode::Hibrido));
 }
 
@@ -148,9 +149,11 @@ void WyattRackProcessor::processBlock (juce::AudioBuffer<float>& buf, juce::Midi
 {
     juce::ScopedNoDenormals nd;
     const int n = buf.getNumSamples();
-    const int inCh = getTotalNumInputChannels(), outCh = getTotalNumOutputChannels();
-    for (int c = inCh; c < outCh; ++c) buf.copyFrom (c, 0, buf, 0, 0, n);   // mono → estéreo
-    if (n == 0) return;
+    // conta com os canais que o buffer tem de verdade (numa troca de layout podem ser menos que os do layout)
+    const int chs = buf.getNumChannels();
+    const int inCh = juce::jmin (getTotalNumInputChannels(), chs), outCh = juce::jmin (getTotalNumOutputChannels(), chs);
+    if (n == 0 || chs == 0) return;
+    for (int c = juce::jmax (1, inCh); c < outCh; ++c) buf.copyFrom (c, 0, buf, 0, 0, n);   // mono → estéreo
 
     float* L = buf.getWritePointer (0);
     float* R = outCh > 1 ? buf.getWritePointer (1) : nullptr;
@@ -169,6 +172,55 @@ void WyattRackProcessor::processBlock (juce::AudioBuffer<float>& buf, juce::Midi
         rack.process (dbuf.getWritePointer (0), dbuf.getWritePointer (1), n, ctx);
         for (int i = 0; i < n; ++i) L[i] = 0.5f * (dbuf.getSample (0, i) + dbuf.getSample (1, i));
     }
+    applyDemo (L, R, n);
+}
+
+// Sem licença: tudo funciona, mas o som some 1,5 s a cada 45 s (com rampas de 20 ms, sem estalo).
+void WyattRackProcessor::applyDemo (float* L, float* R, int n)
+{
+    if (licensed.load (std::memory_order_relaxed) || ! demoEnabled) { demoPos = 0; return; }
+    const double sr = getSampleRate() > 0 ? getSampleRate() : 48000.0;
+    const auto period = (juce::int64) (45.0 * sr), mute = (juce::int64) (1.5 * sr), ramp = (juce::int64) (0.02 * sr);
+    for (int i = 0; i < n; ++i)
+    {
+        const auto t = demoPos % period;
+        const auto start = period - mute;
+        float g = 1.0f;
+        if (t >= start)
+        {
+            const auto in = t - start, out = period - t;
+            g = 1.0f - juce::jmin (1.0f, (float) juce::jmin (in, out) / (float) ramp);
+        }
+        if (g < 1.0f) { L[i] *= g; if (R) R[i] *= g; }
+        ++demoPos;
+    }
+}
+
+// ==================================================================== licença
+void WyattRackProcessor::loadLicense()
+{
+    juce::String serial;
+    if (auto s = openSettings()) serial = s->getValue ("licenca");
+    license = serial.isNotEmpty() ? License::check (serial) : LicenseInfo {};
+    if (serial.isEmpty()) license.error.clear();
+    licensed.store (license.valid);
+}
+
+bool WyattRackProcessor::activateLicense (const juce::String& serial)
+{
+    auto li = License::check (serial);
+    if (! li.valid) { lastLicenseError = li.error; return false; }
+    if (auto s = openSettings()) { s->setValue ("licenca", serial.trim()); s->saveIfNeeded(); }
+    license = li; licensed.store (true); lastLicenseError.clear();
+    sendChangeMessage();
+    return true;
+}
+
+void WyattRackProcessor::removeLicense()
+{
+    if (auto s = openSettings()) { s->removeValue ("licenca"); s->saveIfNeeded(); }
+    license = {}; licensed.store (false);
+    sendChangeMessage();
 }
 
 void WyattRackProcessor::processBlock (juce::AudioBuffer<double>& buf, juce::MidiBuffer& m)

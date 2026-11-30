@@ -5,6 +5,7 @@
 #include "Brain/LocalBrain.h"
 #include "Brain/CloudBrain.h"
 #include "Brain/Analysis.h"
+#include "License/License.h"
 #include "Brain/Macros.h"
 
 namespace wr
@@ -89,6 +90,15 @@ public:
     void setApiKey (const juce::String& key, const juce::String& model);
     TrackProfile trackProfile() const { return analyzer.snapshot(); }
     bool adaptToTrack = true;
+
+    // ---- licença
+    LicenseInfo license;
+    std::atomic<bool> licensed { false };
+    bool demoEnabled = true;               // os testes podem desligar o corte do modo demo
+    juce::String lastLicenseError;
+    bool activateLicense (const juce::String& serial);
+    void removeLicense();
+    void loadLicense();
     bool presetModified = false;   // a cadeia mudou depois do último preset de fábrica
 
     // ---- biblioteca do usuário
@@ -115,6 +125,8 @@ private:
     CloudConfig cloudConfig() const;
     std::unique_ptr<juce::PropertiesFile> openSettings() const;
     void migrateFromWyattRack();
+    void applyDemo (float* L, float* R, int n);
+    juce::int64 demoPos = 0;
 
     std::atomic<float>* inDb = nullptr;
     std::atomic<float>* outDb = nullptr;
