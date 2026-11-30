@@ -46,9 +46,14 @@ jobs:
           find build -type f \( -name CoreTests -o -name CoreTests.exe \) -print
           if [ "$RUNNER_OS" == "Windows" ]; then EXE=$(find build -type f -name CoreTests.exe | head -1); else EXE=$(find build -type f -name CoreTests | head -1); fi
           echo "rodando: $EXE"
-          "$EXE"; echo "saída: $?"
+          if [ "$RUNNER_OS" == "Windows" ]; then
+            pwsh -NoProfile -Command "& '$EXE'; \$c = \$LASTEXITCODE; Write-Host ('saida: {0} (0x{0:X8})' -f \$c); exit \$c"
+          else
+            "$EXE"
+          fi
 
       - name: Testes de integração (processador, IA híbrida, tela)
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           EXE=$(find build -type f \( -name PluginTests -o -name PluginTests.exe \) -path "*Release*" | head -1)

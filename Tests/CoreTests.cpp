@@ -484,6 +484,7 @@ static void macroTests()
 
 int main()
 {
+    std::setvbuf (stdout, nullptr, _IONBF, 0);   // se travar, o log mostra até onde foi
     engineTests();
     brainTests();
     macroTests();

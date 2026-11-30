@@ -9,6 +9,20 @@ INSTALAR
   (Quem já tinha o WYATT RACK: os projetos abrem normalmente; a chave da IA e
    os presets salvos são trazidos sozinhos na primeira vez.)
 
+MAC: PRIMEIRA VEZ
+  O plugin ainda não tem assinatura da Apple. Se o macOS bloquear, abra o
+  Terminal e rode (copie a linha inteira):
+    sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/WMusic Rack.vst3" "/Library/Audio/Plug-Ins/Components/WMusic Rack.component"
+  ou vá em Ajustes do Sistema > Privacidade e Segurança > "Abrir mesmo assim".
+
+LICENÇA
+  Sem licença o plugin funciona inteiro em modo demo: o som some por 1,5 s
+  a cada 45 s. Para ativar: clique em LICENSE (embaixo, à esquerda), cole a
+  chave inteira (WMRK-...) e clique em ACTIVATE. A chave vale para todas as
+  faixas e projetos. Chave de Windows não abre no Mac e vice-versa; a chave
+  "Windows + Mac" abre nos dois.
+  Comprar: WhatsApp (27) 99926-5692 (Pix, licença única, sem assinatura).
+
 COMO USAR
   1. Coloque o WMusic Rack numa faixa, num bus ou no master.
   2. Na tela WHAT SOUND DO YOU WANT?, escreva em português o que quer ouvir
