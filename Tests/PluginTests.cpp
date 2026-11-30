@@ -707,6 +707,27 @@ static void testLicense()
         snap (*ed, "20-licenca-ativa");
         we->closeSettings();
     }
+    {   // capturas limpas (licenciado) para o site de vendas
+        WyattRackProcessor ps; ps.setAiMode (AiMode::Offline);
+        ps.prepareToPlay (48000, 512);
+        std::unique_ptr<juce::AudioProcessorEditor> e0 (ps.createEditor());
+        auto* we = dynamic_cast<WyattRackEditor*> (e0.get());
+        e0->setSize (1280, 820); e0->setVisible (true);
+        snap (*e0, "site-1-inicio");
+        we->bigPrompt.setText (juce::String::fromUTF8 ("voz quente, na cara, com reverb de igreja"), false);
+        we->bigCreateBtn.triggerClick(); pump (300);
+        for (int k = 0; k < 20; ++k) { processSeconds (ps, 0.1); pump (20); }
+        snap (*e0, "site-2-rack");
+        const int nb = (int) ps.currentTreatment().blocks.size();
+        for (int i = 0; i < nb; ++i)
+        {
+            we->openModule (i);
+            for (int k = 0; k < 12; ++k) { processSeconds (ps, 0.1); we->module().timerCallback(); }
+            pump (60);
+            snap (*e0, "site-3-mod-" + juce::String (i) + "-" + juce::String (ui::blockName ((int) ps.currentTreatment().blocks[(size_t) i].type)).toLowerCase().replace (" / ", "-").replace (" ", "-"));
+        }
+        we->showPage (WyattRackEditor::Page::Rack);
+    }
     p.removeLicense();
     CHECK (! p.licensed.load(), "remover licença volta ao demo\n");
     {

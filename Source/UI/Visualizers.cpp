@@ -278,7 +278,7 @@ void Visualizer::paintEq (Graphics& g)
         drawNode (g, pt, n.l, off ? juce::Colour (0xff5c5a57) : col::red);
         addHandle (n.px, n.py, pt, 14);
     }
-    caption (g, "ANALYZER  ·  DRAG THE POINTS", plot.getRight() - 6, 36, col::faint, juce::Justification::right);
+    caption (g, juce::String::fromUTF8 ("ANALYZER  \xc2\xb7  DRAG THE POINTS"), plot.getRight() - 6, 36, col::faint, juce::Justification::right);
 }
 
 // ------------------------------------------------------------------ COMPRESSOR
@@ -516,7 +516,7 @@ void Visualizer::paintReverb (Graphics& g)
     fillUnder (g, env, tX (t0), X1, Y, col::blue, 0.45f, Y - 150);
     glowStroke (g, env, col::blue, 2.2f);
     txt (g, "EARLY", tX (pre) + 8, Y - 162, 11, col::blue);
-    txt (g, "TAIL  ·  DECAY " + juce::String (decay, 1) + " s", tX (pre) + 190, Y - 120, 11.5f, col::blue);
+    txt (g, juce::String::fromUTF8 ("TAIL  \xc2\xb7  DECAY ") + juce::String (decay, 1) + " s", tX (pre) + 190, Y - 120, 11.5f, col::blue);
     // espaço estéreo
     caption (g, "STEREO SPACE", 22, 160);
     const float w = p[5] / 100;
@@ -563,8 +563,8 @@ void Visualizer::paintDelay (Graphics& g)
         g.setColour (col::blue); g.fillRoundedRectangle (r, 2);
         if (! pp) { g.setColour (col::blue.withAlpha (0.8f)); g.fillRoundedRectangle (r.withY (262 - h), 2); }
     }
-    juce::String info = (sync > 0 ? choiceName (state.type, 1, sync) : juce::String ("FREE")) + "  ·  " + juce::String (juce::roundToInt (secs * 1000)) + " ms @ "
-                      + juce::String (juce::roundToInt (state.bpm)) + " BPM" + (pp ? "  ·  PING-PONG" : "");
+    juce::String info = (sync > 0 ? choiceName (state.type, 1, sync) : juce::String ("FREE")) + juce::String::fromUTF8 ("  \xc2\xb7  ") + juce::String (juce::roundToInt (secs * 1000)) + " ms @ "
+                      + juce::String (juce::roundToInt (state.bpm)) + " BPM" + (pp ? juce::String::fromUTF8 ("  \xc2\xb7  PING-PONG") : "");
     caption (g, info, X1, 22, col::faint, juce::Justification::right);
 }
 
@@ -706,7 +706,7 @@ void Visualizer::paintDeEsser (Graphics& g)
     const float ty = plot.getY() + (-p[1]) / 60 * plot.getHeight();
     { Path d; d.startNewSubPath (bx, ty); d.lineTo (plot.getRight(), ty); float dl[] = { 6, 4 }; juce::PathStrokeType (2).createDashedStroke (d, d, dl, 2); g.setColour (col::red); g.fillPath (d); }
     txt (g, "THRESHOLD", bx + 8, ty - 6, 12.5f, col::red, juce::Justification::left, 100, 600);
-    caption (g, (int) p[3] == 1 ? "SIBILANCE · WIDEBAND" : "SIBILANCE BAND", bx + 8, plot.getY() + 18, col::amber);
+    caption (g, (int) p[3] == 1 ? juce::String::fromUTF8 ("SIBILANCE \xc2\xb7 WIDEBAND") : "SIBILANCE BAND", bx + 8, plot.getY() + 18, col::amber);
     drawNode (g, { bx, plot.getBottom() - 16 }, {}, col::amber);
     addHandle (0, -1, { bx, plot.getBottom() - 16 }, 14);
     drawNode (g, { (bx + plot.getRight()) / 2, ty }, {}, col::red);
@@ -853,7 +853,7 @@ void Visualizer::paintTremolo (Graphics& g)
     g.setColour (col::cream); g.drawLine (x, 30, x, 270, 1.5f);
     const char* shapes[] = { "SINE", "TRIANGLE", "SQUARE" };
     juce::String info = shapes[juce::jlimit (0, 2, shape)];
-    info << "  ·  " << ((int) p[4] > 0 ? choiceName (state.type, 4, (int) p[4]) : formatValue (state.type, 0, p[0])) << "  ·  AUTO-PAN " << juce::roundToInt (p[3]) << " %";
+    info << juce::String::fromUTF8 ("  \xc2\xb7  ") << ((int) p[4] > 0 ? choiceName (state.type, 4, (int) p[4]) : formatValue (state.type, 0, p[0])) << juce::String::fromUTF8 ("  \xc2\xb7  AUTO-PAN ") << juce::roundToInt (p[3]) << " %";
     caption (g, info, X1, 22, col::faint, juce::Justification::right);
 }
 
@@ -879,7 +879,7 @@ void Visualizer::paintLoFi (Graphics& g)
         st.lineTo (X0 + t1 * (X1 - X0), y);
     }
     glowStroke (g, st, col::red, 2.4f);
-    caption (g, formatValue (state.type, 0, p[0]) + "  ·  " + formatValue (state.type, 1, p[1]), X0, 30);
+    caption (g, juce::String (formatValue (state.type, 0, p[0])) + juce::String::fromUTF8 ("  \xc2\xb7  ") + juce::String (formatValue (state.type, 1, p[1])), X0, 30);
     juce::Random rnd (3);
     const int dots = (int) (p[2] * 2.5f);
     g.setColour (col::cream.withAlpha (0.25f));
