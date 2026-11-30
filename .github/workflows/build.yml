@@ -43,8 +43,10 @@ jobs:
       - name: Testes do motor e do cérebro
         shell: bash
         run: |
-          EXE=$(find build -type f \( -name CoreTests -o -name CoreTests.exe \) | head -1)
-          "$EXE"
+          find build -type f \( -name CoreTests -o -name CoreTests.exe \) -print
+          if [ "$RUNNER_OS" == "Windows" ]; then EXE=$(find build -type f -name CoreTests.exe | head -1); else EXE=$(find build -type f -name CoreTests | head -1); fi
+          echo "rodando: $EXE"
+          "$EXE"; echo "saída: $?"
 
       - name: Testes de integração (processador, IA híbrida, tela)
         shell: bash
